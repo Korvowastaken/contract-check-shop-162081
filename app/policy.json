@@ -1,0 +1,29 @@
+{
+  "mold_version": 1,
+  "parameters": {
+    "payment_amount_unit": "minor units",
+    "refund_cap_basis": "minimum of paid and remaining",
+    "refund_approval_limit": null,
+    "refund_request_deadline": null,
+    "ticket_resolution_deadline": null
+  },
+  "guard": {
+    "approval_limit": null,
+    "money_tools": {
+      "payments_refund": "amount"
+    }
+  },
+  "money_unit": "cents",
+  "approval": {
+    "limit": null,
+    "inclusive_limit_needs_approval": false,
+    "channel": null,
+    "request_tool": null,
+    "decision_kind": null
+  },
+  "replies": {
+    "style": "Concise, polite, factual, and clear about the amount and current refund status. Ask a specific clarification question when necessary.",
+    "sign_off": null,
+    "cite_rules": false
+  }
+}
