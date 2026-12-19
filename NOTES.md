@@ -1,7 +1,8 @@
-- Wrote app/logic.mjs: ticket.created, refund.settled, approval.decided (inert, deduped by event_id), schedule.* (handled, nothing to do), unknown kinds rejected.
-- Refund = min(requested, paid, remaining) in cents; full-refund wording = paid amount; key refund:<order>:<ticket>, 3 attempts, then hand-off (ticket open).
-- Amount parsed from text (currency sign/decimals), then ctx.read, else ask (pending).
-- Settlement matched by refund_id (fallback order_id) via ctx.state; solved once.
-- Merged tickets: no effect. Duplicate check (R5) is simple: same order, other ticket already refunded with same amount/full -> hand off.
-- Open: real payments_get/refund.settled field names unseen (several aliases tried); no internal note tool exists, so none written.
-- Tests: tests/logic.test.mjs (3 tests pass).
+- Order now comes from the authoritative ticket (ticket.order_id) first; payload order_id is only a hint (R1). Payload vs ticket conflict -> hand-off.
+- R5 rewritten: searches by order and customer, reads each related ticket; unmerged same-order refund-like ticket is a possible duplicate -> reply + ticket open, no money. Distinct only if both amounts explicit, differ, and no "still/again/waiting" wording.
+- R8: refund error classified definitive (exceeds_remaining/refused/4xx) vs uncertain (timeout/5xx). Both: honest reply (never "refunded"), ticket open, op state done so redeliveries don't retry. Refund key refund:<order>:<ticket>, attempts 3.
+- Hand-offs now also send a customer reply (keyed) and set status open.
+- refund.settled: dedup by event_id and ticket; contradicts recorded amount/order -> ticket open.
+- approval.decided stays inert; schedule.* handled; unknown kind rejected.
+- Tests: tests/logic.test.mjs (6 pass; run `node --test tests/logic.test.mjs`).
+- Open: real payments_get/settlement field names unseen; no internal note tool; order-level lock not added (payment service enforces remaining).

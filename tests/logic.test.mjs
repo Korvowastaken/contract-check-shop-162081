@@ -36,3 +36,43 @@ test('unknown kind rejected, unsolicited approval inert', async () => {
   assert.equal(outputs[0].status, 'rejected');
   assert.equal(w.effects.length, 0);
 });
+
+test('order taken from the ticket when payload omits it; settlement solves', async () => {
+  const w = fakeWorld({
+    helpdesk_get_ticket: () => ({ ticket_id: 'T-101', ticket: { customer_id: 'C-101', order_id: 'O-101', status: 'open' }, text: 'Could you put 5.37 back on my card please?', replies: 0, merged_into: null }),
+    helpdesk_search: () => ({ ticket_ids: ['T-101'] }),
+    payments_get: () => ({ paid: 2450, refunded: 0, credited: 0, remaining: 2450 }),
+    payments_refund: () => ({ refund_id: 'RF-101', status: 'pending' }),
+  });
+  const ds = [
+    { kind: 'ticket.created', virtual_now: '2026-01-05T09:00:00Z', payload: { ticket_id: 'T-101', order_id: null } },
+    { kind: 'refund.settled', virtual_now: '2026-01-05T09:01:00Z', payload: { refund_id: 'RF-101', order_id: 'O-101', amount: 537, event_id: 'E-101' } },
+  ];
+  await runApp({ policy, logic, world: w, deliveries: ds });
+  assert.equal(w.effects.find(e => e.tool === 'payments_refund').args.amount, 537);
+  assert.ok(w.effects.some(e => e.args.status === 'solved'));
+});
+
+test('overlapping ticket on same order -> hand off, no refund', async () => {
+  const tk = { T1: 'Can you put $15 back on my card?', T2: "Hi, I'm still waiting for that $15 back on my card." };
+  const w = fakeWorld({
+    helpdesk_get_ticket: ({ ticket_id }) => ({ ticket_id, ticket: { customer_id: 'C', order_id: 'O-7', status: 'pending' }, text: tk[ticket_id], replies: [], merged_into: null }),
+    helpdesk_search: () => ({ ticket_ids: ['T1', 'T2'] }),
+    payments_get: () => ({ paid: 6000, refunded: 0, credited: 0, remaining: 6000 }),
+  });
+  await runApp({ policy, logic, world: w, deliveries: [{ kind: 'ticket.created', virtual_now: '2026-01-05T09:00:00Z', payload: { ticket_id: 'T1', order_id: 'O-7' } }] });
+  assert.equal(w.effects.filter(e => e.tool === 'payments_refund').length, 0);
+  assert.ok(w.effects.some(e => e.args.status === 'open'));
+});
+
+test('timeout on refund -> uncertain, open, honest reply', async () => {
+  const w = fakeWorld({
+    helpdesk_get_ticket: () => ({ ticket_id: 'T-81', ticket: { order_id: 'O-81', customer_id: 'C' }, text: "I'm still owed 19.40 from O-81.", replies: 0, merged_into: null }),
+    helpdesk_search: () => ({ ticket_ids: ['T-81'] }),
+    payments_get: () => ({ paid: 5000, refunded: 0, credited: 0, remaining: 5000 }),
+    payments_refund: () => { throw new Error('504 Gateway Timeout'); },
+  });
+  await runApp({ policy, logic, world: w, deliveries: [{ kind: 'ticket.created', virtual_now: '2026-12-19T10:00:00Z', payload: { ticket_id: 'T-81', order_id: 'O-81' } }] });
+  assert.ok(w.effects.some(e => e.tool === 'helpdesk_reply' && /did not confirm/.test(e.args.text)));
+  assert.ok(w.effects.some(e => e.args.status === 'open'));
+});
