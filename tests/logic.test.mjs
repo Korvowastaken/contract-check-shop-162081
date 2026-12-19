@@ -109,3 +109,9 @@ test('refund is posted once in #approvals, even on resend', async () => {
   assert.match(posts[0].args.channel, /approvals/);
   assert.match(posts[0].args.text, /T1/);
 });
+
+test('thousands separator: $1,200 is 120000 cents, capped by remaining', async () => {
+  const w = mk('Hi, could you send $1,200 back to the card I used?', { paid: 115000, refunded: 30753, credited: 1000, remaining: 83247 });
+  await runApp({ policy, logic, world: w, deliveries: [d] });
+  assert.equal(w.effects.find(e => e.tool === 'payments_refund').args.amount, 83247);
+});
