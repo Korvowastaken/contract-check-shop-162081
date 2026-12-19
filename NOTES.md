@@ -1,0 +1,7 @@
+- Wrote app/logic.mjs: ticket.created, refund.settled, approval.decided (inert, deduped by event_id), schedule.* (handled, nothing to do), unknown kinds rejected.
+- Refund = min(requested, paid, remaining) in cents; full-refund wording = paid amount; key refund:<order>:<ticket>, 3 attempts, then hand-off (ticket open).
+- Amount parsed from text (currency sign/decimals), then ctx.read, else ask (pending).
+- Settlement matched by refund_id (fallback order_id) via ctx.state; solved once.
+- Merged tickets: no effect. Duplicate check (R5) is simple: same order, other ticket already refunded with same amount/full -> hand off.
+- Open: real payments_get/refund.settled field names unseen (several aliases tried); no internal note tool exists, so none written.
+- Tests: tests/logic.test.mjs (3 tests pass).
