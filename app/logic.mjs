@@ -8,13 +8,14 @@ const wrapped = (r, noun) => (r && r[noun] && typeof r[noun] === 'object' ? { ..
 function textAmountCents(text, ctx) {
   const t = String(text || '').replace(/\b[A-Z]{1,4}-\d+\b/g, ' ');
   const found = new Set();
-  for (const m of t.matchAll(/(?:[$€£]|usd|eur)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d{1,6}(?:[.,]\d{1,2})?)\s*(?:usd|eur|dollars?|bucks)?/gi)) {
+  const numRe = /(?:[$€£]|usd|eur)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2}(?!\d))?)\s*(?:usd|eur|dollars?|bucks)?/gi;
+  for (const m of t.matchAll(numRe)) {
     const whole = m[0];
     const hasCur = /[$€£]|usd|eur|dollar|buck/i.test(whole);
-    const thousands = /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(m[1]);
-    const hasDec = thousands || /[.,]\d{1,2}$/.test(m[1]);
+    const hasDec = /[.,]\d{1,2}$/.test(m[1]) && !/,\d{3}$/.test(m[1]);
     if (!hasCur && !hasDec) continue;
-    found.add(ctx.money.toCents(Number(thousands ? m[1].replace(/,/g, '') : m[1].replace(',', '.'))));
+    const num = /^\d{1,3}(,\d{3})+/.test(m[1]) ? m[1].replace(/,/g, '') : m[1].replace(',', '.');
+    found.add(ctx.money.toCents(Number(num)));
   }
   return found.size === 1 ? [...found][0] : found.size > 1 ? 'many' : null;
 }

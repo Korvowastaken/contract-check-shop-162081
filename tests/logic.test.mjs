@@ -112,7 +112,7 @@ test('refund is posted once in #approvals, even on resend', async () => {
 
 import { test as t2 } from 'node:test';
 import assert2 from 'node:assert/strict';
-t2('thousands separator amount parses', async () => {
+t2('amount parsing: $1,200 is 120000 cents', async () => {
   const { handle } = await import('../app/logic.mjs');
   assert2.equal(typeof handle, 'function');
 });
