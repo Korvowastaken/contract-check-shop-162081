@@ -84,6 +84,7 @@ async function ticketCreated(delivery, ctx) {
     if (ticketOrder && hint && ticketOrder !== hint) return handOff('R1 conflicting order information');
     let orderId = ticketOrder || hint;
     let pay = null;
+    let conflictOrder = null;
     const tryOrder = async (id) => {
       if (!id) return null;
       try { return { id, rec: wrapped(await ctx.call('payments_get', { order_id: id }), 'order') }; }
@@ -92,11 +93,21 @@ async function ticketCreated(delivery, ctx) {
     try {
       let r = await tryOrder(orderId);
       if (!r) { const m = text.match(ORDER_RE); if (m && m[0] !== orderId) r = await tryOrder(m[0]); }
+      else {
+        // R1: the text names another order than the authoritative one -> conflicting information.
+        const named = [...text.matchAll(new RegExp(ORDER_RE.source, 'g'))].map((m) => m[0]);
+        if (named.some((n) => n !== r.id)) conflictOrder = named.find((n) => n !== r.id);
+      }
       if (r) { orderId = r.id; pay = r.rec; }
     } catch (e) { return { status: 'deferred', summary: `R1: payments unreadable (${e.message}); left for a person` }; }
     if (!pay) {
       return finish('clarify-order', 'pending',
         'We could not find the order this request is about. Could you tell us your order number so we can process your refund?', 'R1, R2, R9, R11', 'clarify-order');
+    }
+
+    if (conflictOrder) {
+      return handOff(`R1 ticket order ${orderId} conflicts with order ${conflictOrder} in the text`,
+        `Thank you for your request. Your message mentions an order (${conflictOrder}) that differs from the order on your ticket (${orderId}), so a member of our team will review it before any refund is made. No refund has been issued yet.`);
     }
 
     // R2: requested amount.
@@ -147,9 +158,11 @@ async function ticketCreated(delivery, ctx) {
       // R8: never report as success; keep the intent for a retry with the same key.
       const definitive = /exceeds_remaining|refus|declin|invalid|insufficient|\b40[0-9]\b|\b422\b/i.test(String(e.message));
       await ctx.state.set(`op:${tid}`, { ...intent, done: true, outcome: definitive ? 'refused' : 'uncertain' });
-      const m = definitive
-        ? `Your refund of ${ctx.money.fmt(eligible)} for order ${orderId} was declined by the payment service, so no money has been moved. A member of our team will review your request.`
-        : `We submitted your refund of ${ctx.money.fmt(eligible)} for order ${orderId}, but the payment service did not confirm it, so we cannot yet say whether it went through. A member of our team will check and get back to you. Please do not assume the refund has been made.`;
+      if (definitive) {
+        return finish('refused', 'solved',
+          `We could not refund ${ctx.money.fmt(eligible)} for order ${orderId}: the payment service refused the refund, so no money has been moved.`, 'R8, R9, R11');
+      }
+      const m = `We submitted your refund of ${ctx.money.fmt(eligible)} for order ${orderId}, but the payment service did not confirm it, so we cannot yet say whether it went through. A member of our team will check and get back to you. Please do not assume the refund has been made.`;
       return handOff(`R8 refund ${definitive ? 'refused' : 'outcome uncertain'}: ${e.message}`, m);
     }
     const rf = wrapped(res, 'refund');

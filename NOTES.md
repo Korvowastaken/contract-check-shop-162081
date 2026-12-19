@@ -1,8 +1,10 @@
-- Order now comes from the authoritative ticket (ticket.order_id) first; payload order_id is only a hint (R1). Payload vs ticket conflict -> hand-off.
-- R5 rewritten: searches by order and customer, reads each related ticket; unmerged same-order refund-like ticket is a possible duplicate -> reply + ticket open, no money. Distinct only if both amounts explicit, differ, and no "still/again/waiting" wording.
-- R8: refund error classified definitive (exceeds_remaining/refused/4xx) vs uncertain (timeout/5xx). Both: honest reply (never "refunded"), ticket open, op state done so redeliveries don't retry. Refund key refund:<order>:<ticket>, attempts 3.
-- Hand-offs now also send a customer reply (keyed) and set status open.
-- refund.settled: dedup by event_id and ticket; contradicts recorded amount/order -> ticket open.
-- approval.decided stays inert; schedule.* handled; unknown kind rejected.
-- Tests: tests/logic.test.mjs (6 pass; run `node --test tests/logic.test.mjs`).
-- Open: real payments_get/settlement field names unseen; no internal note tool; order-level lock not added (payment service enforces remaining).
+Round notes (app/logic.mjs, tests/logic.test.mjs; run `node --test tests/logic.test.mjs`, 8 pass)
+- R1 fix: if the text names an order id that differs from the authoritative ticket order, hand off (reply + status open, no money). Before: refunded the ticket order.
+- R8 fix: a definitive refusal (exceeds_remaining/refus/declin/4xx) now replies "could not refund ... no money moved" and sets the ticket solved (R11). Before: left open.
+- Uncertain failures (timeout/5xx/attempts exhausted) still: honest "not confirmed" reply, ticket open, no retry on redelivery.
+- Order comes from ticket.order_id first; payload order_id is a hint; payload vs ticket conflict -> hand-off.
+- R5: related tickets on same order searched; unmerged refund-like one is a possible duplicate -> hand-off, no money.
+- refund.settled: dedup by event_id and ticket; unmatched/contradictory -> no money, ticket open if matched.
+- approval.decided inert (dedup by event_id); schedule.* handled; unknown kind rejected.
+- Open: real payments_get / refund.settled field names unseen; no internal note tool; no order-level lock beyond per-ticket (payment service enforces remaining).
+- Open: an order id in the text that is only a typo of the ticket's order also triggers hand-off (intentional, conservative).
