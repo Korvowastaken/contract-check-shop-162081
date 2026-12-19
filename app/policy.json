@@ -1,11 +1,12 @@
 {
-  "mold_version": 1,
+  "mold_version": 2,
   "parameters": {
     "payment_amount_unit": "minor units",
     "refund_cap_basis": "minimum of paid and remaining",
     "refund_approval_limit": null,
     "refund_request_deadline": null,
-    "ticket_resolution_deadline": null
+    "ticket_resolution_deadline": null,
+    "refund_notification_channel": "#approvals"
   },
   "guard": {
     "approval_limit": null,

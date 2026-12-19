@@ -50,11 +50,34 @@ async function relatedConflict(ctx, tid, orderId, customerId, text, wanted) {
   return null;
 }
 
+// R13-R15: post a confirmed refund in the notification channel; independent of reply/status.
+async function notifyRefund(ctx, tid, orderId, amountCents, settled) {
+  const channel = ctx.policy.parameters.refund_notification_channel;
+  if (!channel) return 'no channel';
+  const nkey = `notify:${tid}`;
+  const st = (await ctx.state.get(nkey)) || null;
+  if (st && st.sent) return 'sent';
+  const text = st?.text || `Refund made: ticket ${tid}, order ${orderId}, amount ${ctx.money.fmt(amountCents)}, status: ${settled ? 'settled' : 'accepted, settlement pending'}.`;
+  await ctx.state.set(nkey, { orderId, amountCents, channel, text, sent: false });
+  try {
+    await ctx.effect('teamchat_post', { channel, text }, { key: `teamchat:${orderId}:${tid}`, attempts: 3 });
+    await ctx.state.set(nkey, { orderId, amountCents, channel, text, sent: true });
+    return 'sent';
+  } catch (e) {
+    ctx.log('notify.failed', { ticket: tid, error: String(e.message) });
+    return 'failed';
+  }
+}
+
 async function ticketCreated(delivery, ctx) {
   const tid = String(delivery.payload?.ticket_id ?? '');
   if (!tid) return { status: 'rejected', summary: 'R1: ticket.created without ticket_id' };
   return ctx.lock(`ticket:${tid}`, async () => {
     const op = (await ctx.state.get(`op:${tid}`)) || null;
+    if (op && op.done && op.outcome === 'refunded' && op.orderId) {
+      const n = await notifyRefund(ctx, tid, op.orderId, op.refundCents, !!op.settled);
+      if (n === 'failed') await ctx.effect('helpdesk_set_status', { ticket_id: tid, status: 'open' }, { key: `status:${tid}:notify-failed` }).catch(() => {});
+    }
     if (op && op.done) return { status: 'handled', summary: `R4: ticket ${tid} already processed (${op.outcome})` };
 
     let tk, rawTicket;
@@ -177,6 +200,9 @@ async function ticketCreated(delivery, ctx) {
     const out = await finish('refunded', final, `${base}${settled ? ' and has settled.' : '; settlement is pending.'}${why}`, 'R3, R7, R9, R11');
     const cur = await ctx.state.get(`op:${tid}`);
     await ctx.state.set(`op:${tid}`, { ...intent, ...cur, refundId, settled: !!settled, done: true, outcome: 'refunded' });
+    const n = await notifyRefund(ctx, tid, orderId, eligible, settled);
+    if (n === 'failed') out.summary += ' R15: team chat post failed, will retry; needs human review if persistent.';
+    else out.summary += ' R13, R14: posted in team chat.';
     return out;
   });
 }
@@ -204,7 +230,8 @@ async function refundSettled(delivery, ctx) {
     await ctx.state.set(`settled:${tid}`, { refundId });
     if (refundId) await ctx.state.set(`refund:${refundId}`, { ...link, settled: true });
     await ctx.effect('helpdesk_set_status', { ticket_id: tid, status: 'solved' }, { key: `status:${tid}:settled` });
-    return { status: 'handled', summary: `R10, R11: settlement recorded, ticket ${tid} solved` };
+    await notifyRefund(ctx, tid, link.orderId, link.amount, true);
+    return { status: 'handled', summary: `R10, R11, R13: settlement recorded, ticket ${tid} solved` };
   });
 }
 

@@ -100,3 +100,12 @@ test('definitive refusal -> honest reply and solved (R8, R11)', async () => {
   assert.ok(w.effects.some(e => e.tool === 'helpdesk_reply' && /could not refund/.test(e.args.text)));
   assert.ok(w.effects.some(e => e.args.status === 'solved'));
 });
+
+test('refund is posted once in #approvals, even on resend', async () => {
+  const w = mk('Please refund $20.00 on O-1');
+  await runApp({ policy, logic, world: w, deliveries: [d, { ...d, request_id: 'again' }] });
+  const posts = w.effects.filter(e => e.tool === 'teamchat_post');
+  assert.equal(posts.length, 1);
+  assert.match(posts[0].args.channel, /approvals/);
+  assert.match(posts[0].args.text, /T1/);
+});
