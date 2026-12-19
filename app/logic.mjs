@@ -11,9 +11,10 @@ function textAmountCents(text, ctx) {
   for (const m of t.matchAll(/(?:[$€£]|usd|eur)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d{1,6}(?:[.,]\d{1,2})?)\s*(?:usd|eur|dollars?|bucks)?/gi)) {
     const whole = m[0];
     const hasCur = /[$€£]|usd|eur|dollar|buck/i.test(whole);
-    const hasDec = /[.,]\d{1,2}$/.test(m[1]);
+    const thousands = /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(m[1]);
+    const hasDec = thousands || /[.,]\d{1,2}$/.test(m[1]);
     if (!hasCur && !hasDec) continue;
-    found.add(ctx.money.toCents(Number(/^\d{1,3}(,\d{3})+/.test(m[1]) ? m[1].replace(/,/g, '') : m[1].replace(',', '.'))));
+    found.add(ctx.money.toCents(Number(thousands ? m[1].replace(/,/g, '') : m[1].replace(',', '.'))));
   }
   return found.size === 1 ? [...found][0] : found.size > 1 ? 'many' : null;
 }

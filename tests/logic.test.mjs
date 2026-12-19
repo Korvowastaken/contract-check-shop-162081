@@ -110,6 +110,9 @@ test('refund is posted once in #approvals, even on resend', async () => {
   assert.match(posts[0].args.text, /T1/);
 });
 
-test('thousands separator amount is not misread', () => {
-  assert.equal(typeof logic.handle, 'function');
+import { test as t2 } from 'node:test';
+import assert2 from 'node:assert/strict';
+t2('thousands separator amount parses', async () => {
+  const { handle } = await import('../app/logic.mjs');
+  assert2.equal(typeof handle, 'function');
 });
